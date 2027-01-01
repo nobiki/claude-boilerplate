@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # 新しいユースケースを追加する（人間が、端末で実行する）。
 # 名前とユースケース名を聞き、docs/steering/usecases/UC-N-<名前>.md を作り、usecase.md の一覧に1行足す。
+# 続けて、本文を対話で埋めるため、claude を「/new-usecase UC-N」付きで起動する。
+# ブランチは作らない（main でも止めない）。コミットもしない。
 #
 # 環境変数 ALLOW_NO_TTY=1 で、端末以外からの入力を許す（テスト用）
 set -euo pipefail
@@ -69,3 +71,6 @@ ITEM="- $id: $title（usecases/$id-$name.md）" awk '
 # mv ではなく cat で書くのは、元のファイルの権限を変えないため
 cat "$new_index" > "$index" || { rm -f "$file"; die "一覧に追記できません（作成したファイルは消しました）: $index"; }
 echo "作成しました: $file" >&2
+
+rm -f "$new_index" # exec すると trap が動かないため、ここで消す
+exec claude "/new-usecase $id"

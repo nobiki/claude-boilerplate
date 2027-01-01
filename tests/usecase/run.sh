@@ -104,6 +104,7 @@ expect_created() { # $1=テスト名 $2=入力 $3=作られるはずのファイ
   { printf '# %s: %s\n' "$id" "$4"; tail -n +2 "$root/docs/steering/usecases/_template.md"; } > "$work/want"
   if ! diff "$work/want" "$r/$file" >/dev/null 2>&1; then ng "$1" "内容が違う、またはファイルがない: $(diff "$work/want" "$r/$file" 2>&1)"
   elif ! printf '%s' "$got" | grep -qF "$file"; then ng "$1" "パスが表示されない: $got"
+  elif [ "$(cat "$CLAUDE_LOG" 2>&1)" != "1:/new-usecase $id" ]; then ng "$1" "claude への指示が違う、または1回ではない: $(cat "$CLAUDE_LOG" 2>&1)"
   else ok "$1"; fi
 }
 
@@ -158,6 +159,26 @@ new_repo readonly-index
 chmod a-w "$r/docs/steering/usecase.md"
 if [ -w "$r/docs/steering/usecase.md" ]; then echo "skip index/write-failure（root では、書き込みの失敗を再現できない）"
 else expect_ng "index/write-failure" 'abc\n説明\n' '一覧に追記できません'; fi
+
+name="launch/command-exists"
+if [ -f .claude/commands/new-usecase.md ]; then ok "$name"; else ng "$name" "起動時に渡すコマンドの定義がない"; fi
+
+# claude が失敗しても、作成したものを残し、終了コードをそのまま返すこと
+name="launch/claude-fails"
+new_repo claude-fails
+mkdir "$work/fail-bin" "$work/tmp"
+printf '#!/bin/sh\nexit 7\n' > "$work/fail-bin/claude"
+chmod +x "$work/fail-bin/claude"
+got=$(printf 'abc\n説明\n' | ALLOW_NO_TTY=1 TMPDIR="$work/tmp" PATH="$work/fail-bin:$PATH" "$r/scripts/usecase/new.sh" 2>&1)
+code=$?
+if [ "$code" -ne 7 ]; then ng "$name" "終了コードが違う: $code: $got"
+elif [ ! -f "$r/docs/steering/usecases/UC-11-abc.md" ]; then ng "$name" "ファイルが残っていない"
+elif ! grep -q '^- UC-11: 説明' "$r/docs/steering/usecase.md"; then ng "$name" "一覧の追記が残っていない"
+else ok "$name"; fi
+
+# exec すると trap が動かないため、起動の前に消していること
+name="launch/no-temp-left"
+if [ "$code" -eq 7 ] && [ -z "$(ls -A "$work/tmp")" ]; then ok "$name"; else ng "$name" "起動していない、または一時ファイルが残った: $(ls -A "$work/tmp")"; fi
 
 echo "--- usecase: 成功 $pass / 失敗 $fail"
 [ "$fail" -eq 0 ]
