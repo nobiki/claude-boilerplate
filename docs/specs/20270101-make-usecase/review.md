@@ -2,8 +2,8 @@
 
 <!-- 承認の正本は、PR 上の Approve。ここは、PR とあわせて後から追えるようにするための記録 -->
 
-- PR: <URL>（PR を作った後に記入する）
-- 対象: `spec/20270101-make-usecase`（`66b5a8d` 〜）
+- PR: https://github.com/nobiki/claude-boilerplate/pull/6
+- 対象: `spec/20270101-make-usecase`（`66b5a8d` 〜 `e455f28`）
 
 ## AI レビュー（`/code-review`）
 - 実行日: 2027-01-01
