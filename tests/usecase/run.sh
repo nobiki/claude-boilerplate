@@ -128,5 +128,36 @@ expect_created "create/first" 'abc\n最初\n' UC-1-abc.md '最初'
 new_repo special
 expect_created "create/special-chars" 'abc\n50%% a/b & \\1 \\n $(date) `id` "x" *\n' UC-11-abc.md '50% a/b & \1 \n $(date) `id` "x" *'
 
+expect_index() { # $1=テスト名 $2=入力 $3=元の usecase.md $4=期待する usecase.md（$3 と $4 は printf の書式）
+  printf "$3" > "$r/docs/steering/usecase.md"
+  printf "$4" > "$work/want"
+  if ! got=$(run "$2"); then ng "$1" "成功するはずが失敗した: $got"
+  elif got=$(diff "$work/want" "$r/docs/steering/usecase.md"); then ok "$1"; else ng "$1" "一覧が違う: $got"; fi
+  git -C "$r" checkout -q . && git -C "$r" clean -qfd
+}
+
+new_repo index
+head='# 題\n\n- 一覧の外の項目\n\n## 一覧\n<!-- 例: - UC-1: 例（usecases/UC-1-x.md） -->\n'
+tail='\n## 追加の手順\n1. 手順\n-\n'
+item='- UC-11: 新しい（usecases/UC-11-abc.md）\n'
+expect_index "index/replace-empty-item" 'abc\n新しい\n' "$head-\n$tail" "$head$item$tail"
+expect_index "index/append-after-last" 'abc\n新しい\n' "$head- UC-1: 一\n- UC-2: 二\n$tail" "$head- UC-1: 一\n- UC-2: 二\n$item$tail"
+expect_index "index/no-item" 'abc\n新しい\n' "$head$tail" "$head$item$tail"
+expect_index "index/last-section" 'abc\n新しい\n' "$head- UC-1: 一\n" "$head- UC-1: 一\n$item"
+expect_index "index/trailing-blank-lines" 'abc\n新しい\n' "$head-\n$tail\n\n" "$head$item$tail\n\n"
+expect_index "index/special-chars" 'abc\na/b & \\1 \\n $(date)\n' "$head-\n$tail" "$head"'- UC-11: a/b & \\1 \\n $(date)（usecases/UC-11-abc.md）\n'"$tail"
+
+name="index/twice"
+run 'abc\n一つ目\n' >/dev/null; run 'def\n二つ目\n' >/dev/null
+got=$(grep '^- UC-' "$r/docs/steering/usecase.md")
+want=$(printf -- '- UC-11: 一つ目（usecases/UC-11-abc.md）\n- UC-12: 二つ目（usecases/UC-12-def.md）')
+if [ "$got" = "$want" ]; then ok "$name"; else ng "$name" "$got"; fi
+
+# 一覧に書けなければ、作成したファイルも残さないこと
+new_repo readonly-index
+chmod a-w "$r/docs/steering/usecase.md"
+if [ -w "$r/docs/steering/usecase.md" ]; then echo "skip index/write-failure（root では、書き込みの失敗を再現できない）"
+else expect_ng "index/write-failure" 'abc\n説明\n' '一覧に追記できません'; fi
+
 echo "--- usecase: 成功 $pass / 失敗 $fail"
 [ "$fail" -eq 0 ]
