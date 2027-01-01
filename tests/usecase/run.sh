@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# scripts/usecase/new.sh のテスト。使い捨てのリポジトリと、引数を記録するだけの偽の claude を使う
+set -u
+# hook などから GIT_DIR が渡されると、git -C より優先され、本物のリポジトリを操作してしまうため、消す
+unset $(git rev-parse --local-env-vars)
+cd "$(dirname "$0")/../.."
+root=$PWD
+pass=0
+fail=0
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+ok() { pass=$((pass + 1)); echo "ok   $1"; }
+ng() { fail=$((fail + 1)); echo "FAIL $1: $2"; }
+
+mkdir "$work/bin" "$work/no-claude"
+export CLAUDE_LOG="$work/claude.log"
+printf '#!/bin/sh\nprintf "%%s:%%s\\n" "$#" "$1" >> "$CLAUDE_LOG"\n' > "$work/bin/claude"
+chmod +x "$work/bin/claude"
+# 本物の claude がある環境でも、「claude がない」状態を作るため、必要なコマンドだけを置く
+for c in bash dirname; do ln -s "$(command -v "$c")" "$work/no-claude/$c"; done
+test_path="$work/bin:$PATH"
+
+commit() { git -C "$1" add . && git -C "$1" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm t; }
+new_repo() { # $1=名前。UC-1、UC-2、UC-10 と、本物の雛形を持つリポジトリを作る
+  r="$work/$1"
+  mkdir -p "$r/scripts/usecase" "$r/docs/steering/usecases"
+  cp "$root/scripts/usecase/new.sh" "$r/scripts/usecase/"
+  cp "$root/docs/steering/usecases/_template.md" "$r/docs/steering/usecases/"
+  printf '# 一覧のファイル\n\n## 一覧\n-\n\n## 追加の手順\n1. 手順\n' > "$r/docs/steering/usecase.md"
+  echo '# UC-1: デプロイする' > "$r/docs/steering/usecases/UC-1-deploy.md"
+  echo '# UC-2: 原因を特定する' > "$r/docs/steering/usecases/UC-2-alarm.md"
+  echo '# UC-10: 十番目' > "$r/docs/steering/usecases/UC-10-tenth.md"
+  git init -q -b main "$r" && commit "$r"
+}
+run() { rm -f "$CLAUDE_LOG"; printf "$1" | ALLOW_NO_TTY=1 PATH="$test_path" "$r/scripts/usecase/new.sh" 2>&1; }
+check_ng() { # $1=テスト名 $2=終了コード $3=出力 $4=含むはずのエラー。何も変更せずに止まったことを確かめる
+  if [ "$2" -eq 0 ]; then ng "$1" "失敗するはずが成功した: $3"
+  elif [ -e "$CLAUDE_LOG" ]; then ng "$1" "claude が起動された: $3"
+  elif [ -n "$(git -C "$r" status --porcelain)" ]; then ng "$1" "ファイルが変更された: $(git -C "$r" status --porcelain)"
+  elif printf '%s' "$3" | grep -qF -- "$4"; then ok "$1"; else ng "$1" "期待するエラーがない: $3"; fi
+}
+expect_ng() { # $1=テスト名 $2=入力 $3=含むはずのエラー
+  got=$(run "$2"); check_ng "$1" $? "$got" "$3"
+}
+expect_precheck_ng() { # $1=テスト名 $2=含むはずのエラー。質問を始める前に止まることも確かめる
+  got=$(run 'abc\n説明\n'); code=$?
+  case "$got" in *"名前（"*) ng "$1" "質問の後に止まった: $got" ;; *) check_ng "$1" "$code" "$got" "$2" ;; esac
+}
+
+new_repo base
+# タスク2で、作成のテストに置き換える
+expect_ng "input/valid-not-implemented" 'abc\nデプロイする\n' '未実装'
+expect_ng "name/uppercase" 'Abc\n説明\n' '名前は、英小文字とハイフン'
+expect_ng "name/space" 'a b\n説明\n' '名前は、英小文字とハイフン'
+expect_ng "name/path" '../a\n説明\n' '名前は、英小文字とハイフン'
+expect_ng "name/digit" 'abc1\n説明\n' '名前は、英小文字とハイフン'
+expect_ng "name/trailing-hyphen" 'abc-\n説明\n' '名前は、英小文字とハイフン'
+expect_ng "name/empty" '\n説明\n' '名前は、英小文字とハイフン'
+expect_ng "title/empty" 'abc\n\n' 'ユースケース名を入力してください'
+expect_ng "title/blank" 'abc\n \t\n' 'ユースケース名を入力してください'
+expect_ng "title/multi-line" 'abc\n一行目\n二行目\n' 'ユースケース名は、1行で'
+expect_ng "title/multi-line-no-newline" 'abc\n一行目\n二行目' 'ユースケース名は、1行で'
+expect_ng "input/eof-name" '' '中止しました'
+expect_ng "input/eof-title" 'abc\n' '中止しました'
+
+rm -f "$CLAUDE_LOG"
+got=$(PATH="$test_path" "$r/scripts/usecase/new.sh" </dev/null 2>&1)
+check_ng "precheck/no-tty" $? "$got" '端末で実行してください'
+
+saved_path=$test_path
+test_path="$work/no-claude"
+expect_precheck_ng "precheck/no-claude" 'claude が見つかりません'
+test_path=$saved_path
+
+new_repo no-template
+git -C "$r" rm -q docs/steering/usecases/_template.md; commit "$r"
+expect_precheck_ng "precheck/no-template" '雛形がありません'
+
+new_repo bad-template
+echo '本文だけ' > "$r/docs/steering/usecases/_template.md"; commit "$r"
+expect_precheck_ng "precheck/template-without-heading" '雛形の1行目が、見出しではありません'
+
+new_repo no-index
+git -C "$r" rm -q docs/steering/usecase.md; commit "$r"
+expect_precheck_ng "precheck/no-index" '「## 一覧」の見出しがありません'
+
+new_repo no-heading
+echo '# 一覧の見出しなし' > "$r/docs/steering/usecase.md"; commit "$r"
+expect_precheck_ng "precheck/no-index-heading" '「## 一覧」の見出しがありません'
+
+new_repo dup
+echo '# UC-1: 重複' > "$r/docs/steering/usecases/UC-1-dup.md"; commit "$r"
+expect_precheck_ng "precheck/duplicate" 'UC-1 のファイルが複数あります'
+
+for bad in UC-0-zero UC-01-padded UC-3 UC-x-name; do
+  new_repo "$bad"
+  echo '# ファイル名の形が不正' > "$r/docs/steering/usecases/$bad.md"; commit "$r"
+  expect_precheck_ng "precheck/$bad" "ファイル名が UC-N-<名前>.md の形ではありません（N は 1 以上、先頭に 0 を付けない）: docs/steering/usecases/$bad.md"
+done
+
+echo "--- usecase: 成功 $pass / 失敗 $fail"
+[ "$fail" -eq 0 ]

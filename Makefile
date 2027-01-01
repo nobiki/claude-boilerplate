@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
-.PHONY: check fmt lint test security boundary boundary-check boundary-test spec spec-test setup
+.PHONY: check fmt lint test security boundary boundary-check boundary-test spec spec-test usecase-test setup
 
-check: fmt lint test security boundary-check boundary-test spec-test ## すべてのチェック（完了の定義）
+check: fmt lint test security boundary-check boundary-test spec-test usecase-test ## すべてのチェック（完了の定義）
 
 fmt: ## フォーマット
 	@echo "fmt: TODO（例: prettier --write . / ruff format / terraform fmt -recursive）"
@@ -32,6 +32,9 @@ spec: ## 新しい Spec を始める。ユースケースを選び、/new-spec �
 
 spec-test: ## make spec のテスト
 	@tests/spec/run.sh
+
+usecase-test: ## make usecase のテスト
+	@tests/usecase/run.sh
 
 setup: ## 必要なツールの確認
 	@missing=0; apt_pkgs=""; need_gitleaks=0; need_claude=0; \
