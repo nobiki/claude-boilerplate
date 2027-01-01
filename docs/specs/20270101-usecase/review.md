@@ -2,7 +2,7 @@
 
 <!-- 承認の正本は、PR 上の Approve。ここは、PR とあわせて後から追えるようにするための記録 -->
 
-- PR: https://github.com/nobiki/claude-template/pull/5
+- PR: https://github.com/nobiki/claude-boilerplate/pull/5
 - 対象: `spec/20270101-usecase`（`3b1de63` 〜 `14de4ef`）
 - 補足: requirements.md などの Spec は作らず、会話の中で差分を承認しながら進めた
 

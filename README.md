@@ -1,4 +1,4 @@
-# claude-template
+# claude-boilerplate
 
 Claude CodeでFrontier engineeringを始めるためのテンプレート
 
