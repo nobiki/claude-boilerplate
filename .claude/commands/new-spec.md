@@ -13,7 +13,7 @@ argument-hint: <名前> <機能の説明>
 3. docs/specs/_template-feature/ を docs/specs/<ディレクトリ名>/ にコピーする
    同名のディレクトリが既にある場合は、上書きせず止まって報告する
 4. 機能の説明と docs/steering/ をもとに requirements.md だけを埋める
-   - 機能の説明に UC-N の指定があれば、それを使う。なければ、docs/steering/usecase.md の一覧から、関係するものを選ぶ
+   - 機能の説明に UC-N の指定があれば、それを使う。「ユースケースなし」とあれば、選ばずに、理由を質問として末尾に書く。どちらもなければ、docs/steering/usecase.md の一覧から、関係するものを選ぶ
    - 選んだ UC-N のファイル（docs/steering/usecases/UC-N-*.md）を読み、「関連するユースケース」に UC-N を書く
    - 全文は写さず、この機能に関係する部分だけを具体化する
      - 目的 → 背景

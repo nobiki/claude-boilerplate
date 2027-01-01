@@ -71,7 +71,7 @@ make setup # MISSING が出なければOK
 
 ### 新しいタスクが出るたびにやること
 
-1. `claude` を起動して `/new-spec xxx ＜機能名＞`（`spec/YYYYMMDD-xxx` ブランチと `docs/specs/YYYYMMDD-xxx/` が作られる）
+1. `main` で `make spec` を実行し、ユースケース、名前（`xxx`）、機能の説明を入力する。Claude Code が `/new-spec` 付きで起動する（`spec/YYYYMMDD-xxx` ブランチと `docs/specs/YYYYMMDD-xxx/` が作られる）
 2. `docs/specs/YYYYMMDD-xxx/requirements.md` → `design.md` → `tasks.md` の順に、各ファイルを確認して承認する
 3. `/next-task YYYYMMDD-xxx` を実行し、差分をレビューしてコミットする
 4. tasks.md の未完了タスクがなくなるまで、3 を繰り返す
