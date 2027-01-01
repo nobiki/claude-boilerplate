@@ -180,5 +180,11 @@ else ok "$name"; fi
 name="launch/no-temp-left"
 if [ "$code" -eq 7 ] && [ -z "$(ls -A "$work/tmp")" ]; then ok "$name"; else ng "$name" "起動していない、または一時ファイルが残った: $(ls -A "$work/tmp")"; fi
 
+name="make/help"
+if got=$(make -s help 2>&1) && printf '%s' "$got" | grep -qE 'usecase +[^ ]* *新しいユースケースを追加する'; then ok "$name"; else ng "$name" "make help に usecase がない: $got"; fi
+
+name="make/runs-script"
+if got=$(make -s -n usecase 2>&1) && [ "$got" = scripts/usecase/new.sh ]; then ok "$name"; else ng "$name" "$got"; fi
+
 echo "--- usecase: 成功 $pass / 失敗 $fail"
 [ "$fail" -eq 0 ]

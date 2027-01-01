@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: check fmt lint test security boundary boundary-check boundary-test spec spec-test usecase-test setup
+.PHONY: check fmt lint test security boundary boundary-check boundary-test spec spec-test usecase usecase-test setup
 
 check: fmt lint test security boundary-check boundary-test spec-test usecase-test ## すべてのチェック（完了の定義）
 
@@ -32,6 +32,9 @@ spec: ## 新しい Spec を始める。ユースケースを選び、/new-spec �
 
 spec-test: ## make spec のテスト
 	@tests/spec/run.sh
+
+usecase: ## 新しいユースケースを追加する。ファイルを作り、/new-usecase を起動（人間が実行）
+	@scripts/usecase/new.sh
 
 usecase-test: ## make usecase のテスト
 	@tests/usecase/run.sh
