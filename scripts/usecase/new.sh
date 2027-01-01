@@ -26,11 +26,13 @@ grep -qx '## 一覧' "$index" 2>/dev/null || die "「## 一覧」の見出しが
 
 # 規則は scripts/spec/new.sh と同じ。ここで見逃すと、後で make spec が止まる
 ids=" "
+max=0
 while IFS= read -r f; do
   [[ "$(basename "$f")" =~ ^UC-([1-9][0-9]*)-.+\.md$ ]] || die "ファイル名が UC-N-<名前>.md の形ではありません（N は 1 以上、先頭に 0 を付けない）: $f"
   n=${BASH_REMATCH[1]}
   case "$ids" in *" $n "*) die "UC-$n のファイルが複数あります" ;; esac
   ids="$ids$n "
+  [ "$n" -le "$max" ] || max=$n
 done < <(find "$dir" -maxdepth 1 -name 'UC-*.md' | sort -V)
 
 ask "名前（英小文字とハイフン。例: deploy-change）: " name
@@ -43,4 +45,9 @@ if IFS= read -rs -n 1 -t 0.2 _; then
   die "ユースケース名は、1行で入力してください（詳しい内容は、起動後に伝えてください）"
 fi
 
-die "ファイルの作成は、未実装です"
+# 欠番は埋めない。番号を使い回すと、過去の Spec が別のユースケースを指してしまうため（最大の番号を消した場合だけは、防げない）
+id="UC-$((max + 1))"
+file="$dir/$id-$name.md"
+# 見出しに sed の置換を使わないのは、ユースケース名の / & \ が解釈されるため。noclobber は、上書きを防ぐため
+( set -o noclobber; { printf '# %s: %s\n' "$id" "$title"; tail -n +2 "$template"; } > "$file" ) || die "ファイルを作成できません: $file"
+echo "作成しました: $file" >&2

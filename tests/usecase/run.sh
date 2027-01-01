@@ -49,8 +49,6 @@ expect_precheck_ng() { # $1=テスト名 $2=含むはずのエラー。質問を
 }
 
 new_repo base
-# タスク2で、作成のテストに置き換える
-expect_ng "input/valid-not-implemented" 'abc\nデプロイする\n' '未実装'
 expect_ng "name/uppercase" 'Abc\n説明\n' '名前は、英小文字とハイフン'
 expect_ng "name/space" 'a b\n説明\n' '名前は、英小文字とハイフン'
 expect_ng "name/path" '../a\n説明\n' '名前は、英小文字とハイフン'
@@ -98,6 +96,37 @@ for bad in UC-0-zero UC-01-padded UC-3 UC-x-name; do
   echo '# ファイル名の形が不正' > "$r/docs/steering/usecases/$bad.md"; commit "$r"
   expect_precheck_ng "precheck/$bad" "ファイル名が UC-N-<名前>.md の形ではありません（N は 1 以上、先頭に 0 を付けない）: docs/steering/usecases/$bad.md"
 done
+
+expect_created() { # $1=テスト名 $2=入力 $3=作られるはずのファイル名 $4=見出しに入るはずのユースケース名
+  file="docs/steering/usecases/$3"
+  if ! got=$(run "$2"); then ng "$1" "成功するはずが失敗した: $got"; return; fi
+  id=$(printf '%s' "$3" | grep -oE '^UC-[0-9]+')
+  { printf '# %s: %s\n' "$id" "$4"; tail -n +2 "$root/docs/steering/usecases/_template.md"; } > "$work/want"
+  if ! diff "$work/want" "$r/$file" >/dev/null 2>&1; then ng "$1" "内容が違う、またはファイルがない: $(diff "$work/want" "$r/$file" 2>&1)"
+  elif ! printf '%s' "$got" | grep -qF "$file"; then ng "$1" "パスが表示されない: $got"
+  else ok "$1"; fi
+}
+
+new_repo create
+expect_created "create/max-plus-one" 'deploy-change\n開発者が、変更をデプロイする\n' UC-11-deploy-change.md '開発者が、変更をデプロイする'
+name="create/stays-on-main"
+branches=$(git -C "$r" branch --format='%(refname:short)')
+current=$(git -C "$r" branch --show-current)
+if [ "$branches" = main ] && [ "$current" = main ]; then ok "$name"; else ng "$name" "ブランチが変わった: $branches（現在: $current）"; fi
+# 未コミットの変更が残っていても、続けて作れること
+expect_created "create/next" 'second\n次\n' UC-12-second.md '次'
+
+name="create/listed-by-make-spec"
+mkdir "$r/scripts/spec" && cp "$root/scripts/spec/new.sh" "$r/scripts/spec/" && commit "$r"
+got=$(printf '' | ALLOW_NO_TTY=1 PATH="$test_path" "$r/scripts/spec/new.sh" 2>&1)
+if printf '%s\n' "$got" | grep -qxF '  UC-11  開発者が、変更をデプロイする'; then ok "$name"; else ng "$name" "$got"; fi
+
+new_repo first
+git -C "$r" rm -q 'docs/steering/usecases/UC-*.md'; commit "$r"
+expect_created "create/first" 'abc\n最初\n' UC-1-abc.md '最初'
+
+new_repo special
+expect_created "create/special-chars" 'abc\n50%% a/b & \\1 \\n $(date) `id` "x" *\n' UC-11-abc.md '50% a/b & \1 \n $(date) `id` "x" *'
 
 echo "--- usecase: 成功 $pass / 失敗 $fail"
 [ "$fail" -eq 0 ]
