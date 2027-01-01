@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
-.PHONY: check fmt lint test security boundary boundary-check boundary-test setup
+.PHONY: check fmt lint test security boundary boundary-check boundary-test spec spec-test setup
 
-check: fmt lint test security boundary-check boundary-test ## すべてのチェック（完了の定義）
+check: fmt lint test security boundary-check boundary-test spec-test ## すべてのチェック（完了の定義）
 
 fmt: ## フォーマット
 	@echo "fmt: TODO（例: prettier --write . / ruff format / terraform fmt -recursive）"
@@ -26,6 +26,12 @@ boundary-check: ## 生成物が docs/boundary/ と一致し、すべて import �
 boundary-test: ## boundary の生成スクリプトと、guard.sh のテスト
 	@tests/boundary/run.sh
 	@tests/boundary/guard-test.sh
+
+spec: ## 新しい Spec を始める。ユースケースを選び、/new-spec を起動（人間が実行）
+	@scripts/spec/new.sh
+
+spec-test: ## make spec のテスト
+	@tests/spec/run.sh
 
 setup: ## 必要なツールの確認
 	@missing=0; apt_pkgs=""; need_gitleaks=0; need_claude=0; \
