@@ -154,11 +154,31 @@ got=$(grep '^- UC-' "$r/docs/steering/usecase.md")
 want=$(printf -- '- UC-11: 一つ目（usecases/UC-11-abc.md）\n- UC-12: 二つ目（usecases/UC-12-def.md）')
 if [ "$got" = "$want" ]; then ok "$name"; else ng "$name" "$got"; fi
 
-# 一覧に書けなければ、作成したファイルも残さないこと
 new_repo readonly-index
 chmod a-w "$r/docs/steering/usecase.md"
-if [ -w "$r/docs/steering/usecase.md" ]; then echo "skip index/write-failure（root では、書き込みの失敗を再現できない）"
-else expect_ng "index/write-failure" 'abc\n説明\n' '一覧に追記できません'; fi
+if [ -w "$r/docs/steering/usecase.md" ]; then echo "skip precheck/readonly-index（root では、書き込めない状態を再現できない）"
+else expect_precheck_ng "precheck/readonly-index" '一覧に書き込めません'; fi
+
+name="index/keeps-mode"
+new_repo index-mode
+chmod 640 "$r/docs/steering/usecase.md"
+run 'abc\n説明\n' >/dev/null
+got=$(ls -l "$r/docs/steering/usecase.md" | cut -c1-10)
+if [ "$got" = "-rw-r-----" ] && grep -q '^- UC-11' "$r/docs/steering/usecase.md"; then ok "$name"; else ng "$name" "$got"; fi
+
+# 書き込みが途中で失敗しても、一覧を壊さず、不完全なファイルも残さないこと（容量不足などの代わりに、失敗するコマンドに差し替える）
+fail_at() { # $1=テスト名 $2=差し替えるコマンド $3=その中身 $4=含むはずのエラー
+  new_repo "fail-$2"
+  mkdir "$work/fail-$2-bin"
+  printf '#!/bin/sh\n%s\n' "$3" > "$work/fail-$2-bin/$2"
+  chmod +x "$work/fail-$2-bin/$2"
+  test_path="$work/fail-$2-bin:$saved_path"
+  expect_ng "$1" 'abc\n説明\n' "$4"
+  test_path=$saved_path
+}
+fail_at "write-failure/new-file" tail 'echo 途中まで; exit 1' 'ファイルの内容を作れません'
+fail_at "write-failure/new-index" awk 'echo 途中まで; exit 1' '一覧の内容を作れません'
+fail_at "write-failure/replace-index" mv 'for last; do :; done; case "$last" in */usecase.md) exit 1 ;; esac; exec '"$(command -v mv)"' "$@"' '一覧に追記できません'
 
 name="launch/command-exists"
 if [ -f .claude/commands/new-usecase.md ]; then ok "$name"; else ng "$name" "起動時に渡すコマンドの定義がない"; fi
@@ -166,10 +186,10 @@ if [ -f .claude/commands/new-usecase.md ]; then ok "$name"; else ng "$name" "起
 # claude が失敗しても、作成したものを残し、終了コードをそのまま返すこと
 name="launch/claude-fails"
 new_repo claude-fails
-mkdir "$work/fail-bin" "$work/tmp"
+mkdir "$work/fail-bin"
 printf '#!/bin/sh\nexit 7\n' > "$work/fail-bin/claude"
 chmod +x "$work/fail-bin/claude"
-got=$(printf 'abc\n説明\n' | ALLOW_NO_TTY=1 TMPDIR="$work/tmp" PATH="$work/fail-bin:$PATH" "$r/scripts/usecase/new.sh" 2>&1)
+got=$(printf 'abc\n説明\n' | ALLOW_NO_TTY=1 PATH="$work/fail-bin:$PATH" "$r/scripts/usecase/new.sh" 2>&1)
 code=$?
 if [ "$code" -ne 7 ]; then ng "$name" "終了コードが違う: $code: $got"
 elif [ ! -f "$r/docs/steering/usecases/UC-11-abc.md" ]; then ng "$name" "ファイルが残っていない"
@@ -178,7 +198,9 @@ else ok "$name"; fi
 
 # exec すると trap が動かないため、起動の前に消していること
 name="launch/no-temp-left"
-if [ "$code" -eq 7 ] && [ -z "$(ls -A "$work/tmp")" ]; then ok "$name"; else ng "$name" "起動していない、または一時ファイルが残った: $(ls -A "$work/tmp")"; fi
+got=$(git -C "$r" status --porcelain)
+want=$(printf ' M docs/steering/usecase.md\n?? docs/steering/usecases/UC-11-abc.md')
+if [ "$got" = "$want" ]; then ok "$name"; else ng "$name" "作成したファイルと一覧以外が変わった: $got"; fi
 
 name="make/help"
 if got=$(make -s help 2>&1) && printf '%s' "$got" | grep -qE 'usecase +[^ ]* *新しいユースケースを追加する'; then ok "$name"; else ng "$name" "make help に usecase がない: $got"; fi

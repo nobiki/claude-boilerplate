@@ -25,6 +25,7 @@ command -v claude >/dev/null 2>&1 || die "claude が見つかりません（make
 # 1行目を、ユースケース名の見出しに置き換えるため
 head -n 1 "$template" | grep -q '^# ' || die "雛形の1行目が、見出しではありません: $template"
 grep -qx '## 一覧' "$index" 2>/dev/null || die "「## 一覧」の見出しがありません: $index"
+[ -w "$index" ] || die "一覧に書き込めません: $index"
 
 # 規則は scripts/spec/new.sh と同じ。ここで見逃すと、後で make spec が止まる
 ids=" "
@@ -51,10 +52,18 @@ fi
 id="UC-$((max + 1))"
 file="$dir/$id-$name.md"
 
-# 一覧の新しい内容を、先に一時ファイルに作る（ここで失敗しても、何も変わらない）
+[ ! -e "$file" ] || die "ファイルが既にあります: $file"
+
+# 途中で失敗しても、不完全な内容を残さないため、両方を一時ディレクトリに作り終えてから、mv で置く
+# 一時ディレクトリを /tmp ではなく docs/steering に作るのは、mv を、途中の状態がない置き換えにするため
+tmp=$(mktemp -d docs/steering/.new-usecase.XXXXXX) || die "一時ディレクトリを作れません"
+trap 'rm -rf "$tmp"' EXIT
+
+# 見出しに sed の置換を使わないのは、ユースケース名の / & \ が解釈されるため
+{ printf '# %s: %s\n' "$id" "$title" && tail -n +2 "$template"; } > "$tmp/file" || die "ファイルの内容を作れません: $file"
+
+cp -p "$index" "$tmp/index" || die "一覧の内容を作れません: $index" # 元のファイルの権限を引き継ぐため
 # 「一覧」の節の最後の行が、空の項目（-）なら置き換え、それ以外なら次に足す。-v ではなく ENVIRON で渡すのは、\ が解釈されるため
-new_index=$(mktemp)
-trap 'rm -f "$new_index"' EXIT
 ITEM="- $id: $title（usecases/$id-$name.md）" awk '
   /^## / { in_list = ($0 == "## 一覧" && !last) }
   in_list && /[^ \t]/ { last = NR }
@@ -64,13 +73,11 @@ ITEM="- $id: $title（usecases/$id-$name.md）" awk '
       if (i != last || lines[i] !~ /^-[ \t]*$/) print lines[i]
       if (i == last) print ENVIRON["ITEM"]
     }
-  }' "$index" > "$new_index" || die "一覧の内容を作れません: $index"
+  }' "$index" > "$tmp/index" || die "一覧の内容を作れません: $index"
 
-# 見出しに sed の置換を使わないのは、ユースケース名の / & \ が解釈されるため。noclobber は、上書きを防ぐため
-( set -o noclobber; { printf '# %s: %s\n' "$id" "$title"; tail -n +2 "$template"; } > "$file" ) || die "ファイルを作成できません: $file"
-# mv ではなく cat で書くのは、元のファイルの権限を変えないため
-cat "$new_index" > "$index" || { rm -f "$file"; die "一覧に追記できません（作成したファイルは消しました）: $index"; }
+mv -f "$tmp/file" "$file" || die "ファイルを作成できません: $file"
+mv -f "$tmp/index" "$index" || { rm -f "$file"; die "一覧に追記できません（作成したファイルは消しました）: $index"; }
 echo "作成しました: $file" >&2
 
-rm -f "$new_index" # exec すると trap が動かないため、ここで消す
+rm -rf "$tmp" # exec すると trap が動かないため、ここで消す
 exec claude "/new-usecase $id"
