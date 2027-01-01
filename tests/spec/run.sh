@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # scripts/spec/new.sh のテスト。使い捨てのリポジトリと、引数を記録するだけの偽の claude を使う
 set -u
+# hook などから GIT_DIR が渡されると、git -C より優先され、本物のリポジトリを操作してしまうため、消す
+unset $(git rev-parse --local-env-vars)
 cd "$(dirname "$0")/../.."
 root=$PWD
 pass=0
@@ -49,6 +51,8 @@ expect_ng "select/empty" '\nabc\n説明\n' '番号を入力してください'
 expect_ng "name/uppercase" '1\nAbc\n説明\n' '名前は、英小文字とハイフン'
 expect_ng "name/space" '1\na b\n説明\n' '名前は、英小文字とハイフン'
 expect_ng "desc/empty" '1\nabc\n \n' '機能の説明を入力してください'
+expect_ng "desc/multi-line" '1\nabc\n一行目\n二行目\n' '機能の説明は、1行で'
+expect_ng "desc/multi-line-no-newline" '1\nabc\n一行目\n二行目' '機能の説明は、1行で'
 expect_ng "input/eof" '1\n' '中止しました'
 
 name="list/order-and-no-template"
@@ -70,9 +74,25 @@ new_repo dup
 echo '# UC-1: 重複' > "$r/docs/steering/usecases/UC-1-dup.md"; commit "$r"
 expect_ng "list/duplicate" '1\nabc\n説明\n' 'UC-1 のファイルが複数あります'
 
+for bad in UC-0-zero UC-01-padded; do
+  new_repo "$bad"
+  echo '# 番号の形が不正' > "$r/docs/steering/usecases/$bad.md"; commit "$r"
+  expect_ng "list/$bad" '0\nabc\n説明\n' 'ファイル名が UC-N-<名前>.md の形ではありません'
+done
+
 new_repo empty
 git -C "$r" rm -q 'docs/steering/usecases/UC-*.md'; commit "$r"
 expect_ok "list/empty" '0\nabc\n説明\n' '/new-spec abc ユースケースなし: 説明'
+
+# git の hook などから GIT_DIR が渡されても、そのリポジトリを操作しないこと（このテスト自身を、もう一度実行して確かめる）
+if [ -z "${SPEC_TEST_NESTED:-}" ]; then
+  name="isolation/git-dir"
+  new_repo victim
+  before=$(git -C "$r" log --all --format=%H; git -C "$r" branch --show-current)
+  SPEC_TEST_NESTED=1 GIT_DIR="$r/.git" tests/spec/run.sh >/dev/null 2>&1
+  after=$(git -C "$r" log --all --format=%H; git -C "$r" branch --show-current)
+  if [ "$before" = "$after" ]; then ok "$name"; else ng "$name" "渡されたリポジトリが変更された"; fi
+fi
 
 echo "--- spec: 成功 $pass / 失敗 $fail"
 [ "$fail" -eq 0 ]

@@ -25,7 +25,8 @@ branch=$(git branch --show-current)
 ids=" "
 list=""
 while IFS= read -r f; do
-  [[ "$(basename "$f")" =~ ^UC-([0-9]+)-.+\.md$ ]] || die "ファイル名が UC-N-<名前>.md の形ではありません: $f"
+  # 0 は「なし」の入力と重なり、先頭の 0 は重複を見落とすため、認めない
+  [[ "$(basename "$f")" =~ ^UC-([1-9][0-9]*)-.+\.md$ ]] || die "ファイル名が UC-N-<名前>.md の形ではありません（N は 1 以上、先頭に 0 を付けない）: $f"
   n=${BASH_REMATCH[1]}
   case "$ids" in *" $n "*) die "UC-$n のファイルが複数あります" ;; esac
   ids="$ids$n "
@@ -57,5 +58,10 @@ ask "名前（英小文字とハイフン。例: user-login）: " name
 [[ "$name" =~ ^[a-z]+(-[a-z]+)*$ ]] || die "名前は、英小文字とハイフンで入力してください: $name"
 ask "機能の説明: " desc
 [ -n "${desc//[[:space:]]/}" ] || die "機能の説明を入力してください"
+# 複数行を貼り付けると、2行目以降が黙って落ちるため、入力が残っていれば止まる（-n 1 は、改行のない残りも検出するため）
+if IFS= read -rs -n 1 -t 0.2 _; then
+  while IFS= read -rs -n 1 -t 0.2 _; do :; done # 残りが、シェルに流れ込まないように読み捨てる
+  die "機能の説明は、1行で入力してください（詳しい内容は、起動後に伝えてください）"
+fi
 
 exec claude "/new-spec $name $ucs: $desc"
