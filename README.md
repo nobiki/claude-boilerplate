@@ -62,7 +62,7 @@ make setup # MISSING が出なければOK
 ### 最初に1度だけやること
 
 1. このテンプレートをコピーして `git init`
-2. `docs/steering/` の4ファイルを埋める
+2. `docs/steering/` の5ファイルを埋める。ユースケースは、`docs/steering/usecases/` に1件1ファイルで書き、`usecase.md` の一覧に足す
 3. `docs/boundary/` のルールを、プロジェクトに合わせて編集し、`make boundary` で反映する（人間が行う）
 4. `Makefile` の fmt / lint / test を使う言語のものに差し替える
 5. `make check` が通る状態にする

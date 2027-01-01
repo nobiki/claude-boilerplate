@@ -29,6 +29,7 @@
 - 機能の作業は docs/specs/<日付-名前>/ で requirements.md → design.md → tasks.md の順に進める
   - <日付>は `YYYYMMDD`、<名前>は英小文字とハイフン（例: `20261219-user-login`）
   - 日付は推測せず `date +%Y%m%d` で取得する
+- 機能は、docs/steering/usecase.md の一覧にあるユースケース（UC-N）に結び付ける。詳細は docs/steering/usecases/ の該当ファイルを読む。結び付かない機能は、勝手に進めず、止まって確認する
 - 各ファイルを書き終えたら止まり、人間の承認を待つ
 - requirements.md と design.md は、人間の承認なしに変更しない
 - tasks.md は1タスクずつ進め、完了したらチェックを入れる
